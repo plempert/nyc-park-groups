@@ -33,7 +33,7 @@ There is no server or database. The browser loads the city's [Upcoming 14 Days](
 2. Jr. Knicks clinics and NYRR Open Run happen at many places, so each is one card that opens to a list of places. Add more to `PROGRAMS` in `groups.js`.
 3. A regular group has at least one weekday and start time that repeats. Other events are hidden until you tick "Events without a regular day".
 4. Exhibits, shows and open hours are hidden until you tick "Exhibits and shows". That means "exhibit" or "open hours" in the title, or something on four or more weekdays that isn't a fitness, dance or sports activity.
-5. "CANCELED:" is removed from the title and shown on that date, so it stays with its group.
+5. "CANCELED:" is removed from the title and shown on that date, so it stays with its group. If a cancelled date comes before the next one going ahead, the group's card says so.
 
 ### Map
 

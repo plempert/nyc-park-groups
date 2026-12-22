@@ -108,6 +108,9 @@ export function schedule(events, ongoing = false) {
 // Dates still to come, or under way. A date with no end time counts until it starts.
 export const upcoming = (g, now) => g.events.filter(e => (e.end ?? e.start) >= now);
 
+// Cancelled dates that fall before the next one going ahead, so a card doesn't silently skip them. All of them, if none is.
+export const calledOff = dates => { const next = dates.findIndex(e => !e.cancelled); return next < 0 ? dates : dates.slice(0, next); };
+
 // ---------- map ----------
 // One pin per spot, with every group that meets there. Spots within about 10 metres share a pin.
 export function pins(groups, wanted = () => true) {

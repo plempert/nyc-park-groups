@@ -37,6 +37,7 @@ test("only web links are kept", [ev("A", "2026-12-22T07:00", { link: { url: "jav
 test("winter and summer time", [g.toUtc("2026-12-22T07:30:00"), g.toUtc("2026-07-01T07:30:00")].map(t => new Date(t).toISOString()), ["2026-12-22T12:30:00.000Z", "2026-07-01T11:30:00.000Z"]);
 test("borough from coordinates", [[40.7829, -73.9654], [40.6602, -73.9690], [40.7282, -73.7949], [40.5795, -74.1502], [40.8448, -73.8648], [0, 0]].map(p => g.boroughAt(p, shapes)),
   ["Manhattan", "Brooklyn", "Queens", "Staten Island", "Bronx", null]);
+test("cancelled dates before the next one are reported", [[true, false], [false, true], [true, true], [true, true, false, true]].map(l => g.calledOff(l.map(cancelled => ({ cancelled }))).length), [1, 0, 2, 2]);
 const at = (title, coordinates, d = "2026-12-22T10:00") => ({ ...g.group([ev(title, d, { coordinates })])[0], dates: [ev(title, d, { coordinates })] });
 const placed = g.pins([at("A", "40.86000, -73.93000"), at("B", "40.86001, -73.93001"), at("C", "40.60, -74.00"), at("D", "0.0, 0.0"), at("E", undefined)]);
 test("pins: same spot shared, bad or missing coordinates set aside", [placed.pins.map(p => p.groups.map(x => x.name)), placed.unplaced.map(x => x.name)], [[["A", "B"], ["C"]], ["D", "E"]]);

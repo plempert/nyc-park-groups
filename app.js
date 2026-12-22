@@ -1,4 +1,4 @@
-import { PROGRAMS, WEEKDAYS, calendar, clock, day, group, nyWall, parse, pins, schedule, upcoming } from "./groups.js";
+import { PROGRAMS, WEEKDAYS, calendar, calledOff, clock, day, group, nyWall, parse, pins, schedule, upcoming } from "./groups.js";
 
 const DATA = "https://data.cityofnewyork.us/resource/w3wp-dpdi.json?$limit=10000&$order=starttime";
 const TITLE = "NYC park groups";
@@ -42,7 +42,14 @@ const short = d => WEEKDAYS[d].slice(0, 3);
 const groupUrl = (id, day) => `?group=${encodeURIComponent(id)}${day == null ? "" : `&day=${day}`}`;
 const byNext = (a, b) => !a.next - !b.next || (a.next ?? a.dates[0]).start.localeCompare((b.next ?? b.dates[0]).start) || a.name.localeCompare(b.name);
 const tile = g => g.days.length > 3 ? "Most days" : g.days.map(short).join("<br>");
-const nextLine = (g, n = g.dates.filter(e => !e.cancelled).length) => g.next ? `Next: ${date(g.next.start)}, ${clock(g.next.start)}${n > 1 ? ` · ${n} dates` : ""}` : `<b class="off">Cancelled</b> ${date(g.dates[0].start)}`;
+const warning = g => {
+  const [off, ...more] = calledOff(g.dates);
+  if (!off) return "";
+  // Name the time too when the next one is later the same day.
+  const time = g.next?.start.slice(0, 10) === off.start.slice(0, 10) ? `, ${clock(off.start)}` : "";
+  return `<b class="off">${date(off.start)}${time} ${more.length ? `and ${more.length} more are` : "is"} cancelled</b>`;
+};
+const nextLine = (g, n = g.dates.filter(e => !e.cancelled).length) => [warning(g), g.next && `Next: ${date(g.next.start)}, ${clock(g.next.start)}${n > 1 ? ` · ${n} dates` : ""}`].filter(Boolean).join("<br>");
 const box = (url, tag, name, lines, next) => `<li><a class="card" href="${esc(url)}" data-link><span class="day" aria-hidden="true">${tag}</span><span class="body"><strong>${esc(name)}</strong>
     ${lines.map((l, i) => `<span${i ? "" : ' class="when"'}>${esc(l)}</span>`).join("")}<span class="muted">${next}</span></span></a></li>`;
 const card = g => box(groupUrl(g.id), tile(g), g.name, [g.schedule, where(g)], nextLine(g));
@@ -141,7 +148,7 @@ function home() {
       const [g] = places;
       if (places.length === 1) return { g, html: card(g) };
       const boroughs = [...new Set(places.map(x => x.borough).filter(Boolean))];
-      return { g, html: box(`?program=${g.program}`, `${places.length}<br>places`, g.name, ["Pick a place to see its times", boroughs.length > 2 ? "Across the city" : boroughs.join(" and ")], nextLine(g, 1)) };
+      return { g, html: box(`?program=${g.program}`, `${places.length}<br>places`, g.name, ["Pick a place to see its times", boroughs.length > 2 ? "Across the city" : boroughs.join(" and ")], `Next: ${date((g.next ?? g.dates[0]).start)}, ${clock((g.next ?? g.dates[0]).start)}`) };
     });
     $("#count").textContent = list.length ? plural(list.length, f.once || f.exhibits ? "result" : "group") : "Nothing matches. Try fewer filters.";
     $("#grid").innerHTML = list.slice(0, shown).map(x => x.html).join("");
