@@ -1,0 +1,47 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Tests</title><pre id="out"></pre>
+<script type="module">
+import * as g from "./groups.js";
+const shapes = await (await fetch("boroughs.json")).json(), log = [];
+let failed = 0;
+const test = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) failed++;
+  log.push(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `\n     got  ${JSON.stringify(got)}\n     want ${JSON.stringify(want)}`}`); };
+let n = 0;
+const ev = (title, start, more = {}) => g.parse({ title, guid: ++n, starttime: start + ":00.000", endtime: start.slice(0, 11) + "23:00:00.000",
+  parkids: "M029", parknames: "Fort Tryon Park", location: "Gate", description: "Hi", ...more }, shapes);
+const ids = list => g.group(list).map(x => [x.id, x.schedule, x.events.length]);
+
+const on = (title, dates, more) => dates.map(d => ev(title, d, more));
+test("one group for all of an activity's days", ids(on("Yoga", ["2026-12-22T07:30", "2026-12-24T07:30", "2026-12-26T08:30", "2026-12-29T07:30", "2026-12-31T07:30", "2027-01-02T08:30"])),
+  [["fort-tryon-park-yoga", "Tue, Thu at 7:30 AM; Sat at 8:30 AM", 6]]);
+test("one weekly day", ids(on("Yoga", ["2026-12-22T07:30", "2026-12-29T07:30"])), [["fort-tryon-park-yoga", "Tuesdays at 7:30 AM", 2]]);
+test("two times on one day", ids(on("Yoga", ["2026-12-22T07:30", "2026-12-22T18:00", "2026-12-29T07:30", "2026-12-29T18:00"]))[0][1], "Tue at various times");
+test("an extra single date doesn't change the schedule", ids(on("Yoga", ["2026-12-22T07:30", "2026-12-24T12:00", "2026-12-29T07:30"]))[0][1], "Tuesdays at 7:30 AM");
+test("dates that never repeat aren't a regular group", (([x]) => [x.schedule, x.repeats])(g.group(on("Tour", ["2026-12-22T07:30", "2026-12-24T12:00"]))), ["2 dates listed", false]);
+test("a program is one group per place, whatever the ages", g.group([ev("Jr. Knicks Basketball Clinic at X (Ages: 8-10)", "2026-12-22T16:00"), ev("CANCELED: Jr Knicks Clinic ages 11 to 14", "2026-12-22T17:00"),
+  ev("Jr. Knicks Basketball Clinic at Y", "2026-12-22T16:00", { parknames: "Y" })]).map(x => [x.id, x.program, x.events.map(e => e.ages)]),
+  [["fort-tryon-park-jr-knicks", "jr-knicks", ["8–10", "11–14"]], ["y-jr-knicks", "jr-knicks", [null]]]);
+const week = ["2026-12-22T18:00", "2026-12-23T18:00", "2026-12-24T18:00", "2026-12-25T18:00", "2026-12-29T18:00", "2026-12-30T18:00"];
+test("exhibits and open hours are kept apart from classes", [on("Winter Lights", week), on("Museum Exhibit", ["2026-12-22T11:00"]), on("Old House: Open Hours", ["2026-12-26T12:00"]), on("Zumba", week, { categories: "Fitness" })]
+  .map(l => g.group(l)[0].ongoing), [true, true, true, false]);
+test("a cancelled date stays with its group", (([x]) => [x.name, x.events.map(e => e.cancelled)])(g.group([ev("CANCELED: Yoga", "2026-12-22T07:30"), ev("Yoga", "2026-12-29T07:30")])), ["Yoga", [true, false]]);
+test("both spellings of cancelled", [ev("CANCELLED: Yoga", "2026-12-22T07:30").title, ev("Canceled Yoga", "2026-12-22T07:30").title], ["Yoga", "Yoga"]);
+test("a daily exhibit is one group", ids(["22", "23", "24", "26"].map(d => ev("Exhibit", `2026-12-${d}T11:00`))), [["fort-tryon-park-exhibit", "Several days a week", 4]]);
+test("different parks stay apart", g.group([ev("Yoga", "2026-12-22T07:30"), ev("Yoga", "2026-12-22T07:30", { parknames: "Highbridge Park" })]).length, 2);
+test("no park: grouped by location", g.group([ev("Yoga", "2026-12-22T07:30", { parknames: undefined, location: "A" }), ev("Yoga", "2026-12-29T07:30", { parknames: undefined, location: "B" })]).length, 2);
+test("two weeks apart", ids([ev("Walk", "2026-12-22T10:00"), ev("Walk", "2027-01-05T10:00")])[0][1], "Tuesdays at 10:00 AM, not every week");
+test("one date", ids([ev("Walk", "2026-12-22T10:00")])[0][1], "One date listed");
+test("upcoming keeps events under way, drops finished ones", g.upcoming({ events: [ev("A", "2026-12-22T07:00", { endtime: "2026-12-22T08:00:00.000" }), ev("A", "2026-12-22T09:00", { endtime: "2026-12-22T11:00:00.000" })] }, "2026-12-22T10:00:00").length, 1);
+test("text codes", g.decode("Yoga en Espa&#241;ol &amp;&nbsp;more"), "Yoga en Español & more");
+test("lost paragraph breaks", g.paragraphs("Every Saturday!This class is free. Bring water, U.S.A. style.Meet at 5 p.m. there"), ["Every Saturday!", "This class is free. Bring water, U.S.A. style.", "Meet at 5 p.m. there"]);
+test("only web links are kept", [ev("A", "2026-12-22T07:00", { link: { url: "javascript:x" } }).url, ev("A", "2026-12-22T07:00", { link: { url: "http://a.b/c" } }).url], [null, "https://a.b/c"]);
+test("winter and summer time", [g.toUtc("2026-12-22T07:30:00"), g.toUtc("2026-07-01T07:30:00")].map(t => new Date(t).toISOString()), ["2026-12-22T12:30:00.000Z", "2026-07-01T11:30:00.000Z"]);
+test("borough from coordinates", [[40.7829, -73.9654], [40.6602, -73.9690], [40.7282, -73.7949], [40.5795, -74.1502], [40.8448, -73.8648], [0, 0]].map(p => g.boroughAt(p, shapes)),
+  ["Manhattan", "Brooklyn", "Queens", "Staten Island", "Bronx", null]);
+const at = (title, coordinates, d = "2026-12-22T10:00") => ({ ...g.group([ev(title, d, { coordinates })])[0], dates: [ev(title, d, { coordinates })] });
+const placed = g.pins([at("A", "40.86000, -73.93000"), at("B", "40.86001, -73.93001"), at("C", "40.60, -74.00"), at("D", "0.0, 0.0"), at("E", undefined)]);
+test("pins: same spot shared, bad or missing coordinates set aside", [placed.pins.map(p => p.groups.map(x => x.name)), placed.unplaced.map(x => x.name)], [[["A", "B"], ["C"]], ["D", "E"]]);
+test("pins: only wanted dates", g.pins([at("A", "40.86, -73.93")], () => false).pins.length, 0);
+const one = g.group([ev("Yoga, slow", "2026-12-22T07:30")])[0], ics = g.calendar(one, one.events, 0);
+test("calendar file", [ics.includes("DTSTART:20261222T123000Z"), ics.includes("SUMMARY:Yoga\\, slow"), ics.split("\r\n").every(l => new TextEncoder().encode(l).length <= 75)], [true, true, true]);
+out.textContent = `${failed ? failed + " FAILED" : "All passed"} (${log.length} tests)\n\n${log.join("\n")}`;
+</script>
